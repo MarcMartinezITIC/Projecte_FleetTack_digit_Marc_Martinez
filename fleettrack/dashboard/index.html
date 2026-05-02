@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FleetTrack — SecureTransport</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="logo">
+      <div class="logo-dot"></div>
+      FLEETTRACK
+    </div>
+    <div class="topbar-right">
+      <div class="badge-live">EN DIRECTE</div>
+      <div id="clock" class="time-display"></div>
+    </div>
+  </div>
+
+  <div class="layout">
+
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-title">Flota activa</div>
+        <div id="vehicleList"></div>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-title">Resum flota</div>
+        <div id="fleetSummary"></div>
+      </div>
+    </aside>
+
+    <div class="kpi-row" id="kpiRow"></div>
+
+    <div class="map-container">
+      <canvas id="mapCanvas"></canvas>
+      <div class="map-overlay-top">
+        <div class="map-label">Catalunya — Seguiment en temps real</div>
+      </div>
+    </div>
+
+    <aside class="right-panel">
+      <div class="panel-tab-bar" id="tabBar"></div>
+      <div class="panel-content" id="panelContent"></div>
+    </aside>
+
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# Copiar a terraform.tfvars i omplir amb els valors reals. NO pujar terraform.tfvars a Git.
+
+aws_region   = "eu-west-1"
+environment  = "prod"
+alert_email  = "el_teu_email@exemple.cat"
+alert_phone  = "+34600000000"
+vehicle_ids  = ["FT-001", "FT-003", "FT-007", "FT-011", "FT-014"]

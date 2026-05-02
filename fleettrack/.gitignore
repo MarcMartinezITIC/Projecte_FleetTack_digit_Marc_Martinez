@@ -1,0 +1,9 @@
+firmware_esp32/data/*.pem
+firmware_esp32/data/*.key
+terraform/terraform.tfvars
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.backup
+node_modules/
+.env
+*.zip
