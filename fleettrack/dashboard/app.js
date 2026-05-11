@@ -138,140 +138,83 @@ function _addAlert(type, title, vehicleId) {
   if (state.alerts.length > CONFIG.ALERT_MAX) state.alerts.pop();
 }
 
-// Mapa Canvas
-const canvas  = document.getElementById('mapCanvas');
-const ctx     = canvas.getContext('2d');
-
-// Bounding box de Catalunya
-const MAP_LAT_MIN = 40.50, MAP_LAT_MAX = 42.85;
-const MAP_LON_MIN =  0.15, MAP_LON_MAX =  3.33;
-
-const CITIES = [
-  { name: 'Barcelona', lat: 41.385, lon: 2.173 },
-  { name: 'Girona',    lat: 41.980, lon: 2.820 },
-  { name: 'Tarragona', lat: 41.120, lon: 1.250 },
-  { name: 'Lleida',    lat: 41.620, lon: 0.620 },
-];
-
-function project(lat, lon) {
-  const x = (lon - MAP_LON_MIN) / (MAP_LON_MAX - MAP_LON_MIN) * canvas.width;
-  const y = (1 - (lat - MAP_LAT_MIN) / (MAP_LAT_MAX - MAP_LAT_MIN)) * canvas.height;
-  return [x, y];
-}
-
-function resizeCanvas() {
-  const container = canvas.parentElement;
-  canvas.width  = container.clientWidth;
-  canvas.height = container.clientHeight;
-}
-
-function drawMap() {
-  const W = canvas.width, H = canvas.height;
-  ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = '#0D1420';
-  ctx.fillRect(0, 0, W, H);
-
-  // Grid lleuger
-  ctx.strokeStyle = 'rgba(42,53,72,0.4)';
-  ctx.lineWidth = 0.5;
-  for (let x = 0; x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-  for (let y = 0; y < H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-
-  // Totes les rutes (línia discontínua grisa)
-  ctx.setLineDash([4, 6]);
-  ctx.strokeStyle = 'rgba(100,116,139,0.25)';
-  ctx.lineWidth = 1.5;
-  for (const key of Object.keys(CONFIG.ROUTES)) {
-    const wps = CONFIG.ROUTES[key].waypoints;
-    ctx.beginPath();
-    wps.forEach(([lat, lon], i) => {
-      const [x, y] = project(lat, lon);
-      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-    });
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-
-  // Vehicles
-  state.vehicles.forEach(v => {
-    const waypoints = CONFIG.ROUTES[v.route].waypoints;
-    const log = state.gpsLogs.get(v.id);
-    if (!log || log.length < 2) return;
-
-    // Traçar recorregut fet (últimes 40 posicions)
-    const trail = log.slice(-40);
-    ctx.beginPath();
-    trail.forEach(({ lat, lon }, i) => {
-      const [x, y] = project(lat, lon);
-      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-    });
-    ctx.strokeStyle = v.color + '80';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Posició actual
-    const last = log[log.length - 1];
-    const [cx, cy] = project(last.lat, last.lon);
-    const r = v.id === state.selectedId ? 9 : 7;
-
-    // Halo parpellejant si alert
-    if (v.status === 'alert') {
-      const alpha = 0.3 + 0.3 * Math.sin(Date.now() / 300);
-      ctx.beginPath();
-      ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(239,68,68,${alpha})`;
-      ctx.fill();
-    }
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = v.color;
-    ctx.fill();
-    if (v.id === state.selectedId) {
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-
-    // ID sobre el vehicle
-    ctx.fillStyle = '#fff';
-    ctx.font = `bold 10px 'Space Mono'`;
-    ctx.textAlign = 'center';
-    ctx.fillText(v.id, cx, cy - r - 4);
-  });
-
-  // Ciutats
-  CITIES.forEach(({ name, lat, lon }) => {
-    const [x, y] = project(lat, lon);
-    ctx.beginPath();
-    ctx.arc(x, y, 4, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(100,116,139,0.6)';
-    ctx.fill();
-    ctx.fillStyle = 'rgba(100,116,139,0.9)';
-    ctx.font = '10px DM Sans';
-    ctx.textAlign = 'left';
-    ctx.fillText(name, x + 7, y + 4);
-  });
-}
-
-// Clic al canvas → seleccionar vehicle més proper (radi 30px)
-canvas.addEventListener('click', e => {
-  const rect = canvas.getBoundingClientRect();
-  const mx = e.clientX - rect.left;
-  const my = e.clientY - rect.top;
-  let best = null, bestDist = 30;
-
-  state.vehicles.forEach(v => {
-    const log = state.gpsLogs.get(v.id);
-    if (!log || !log.length) return;
-    const last = log[log.length - 1];
-    const [cx, cy] = project(last.lat, last.lon);
-    const d = Math.hypot(cx - mx, cy - my);
-    if (d < bestDist) { bestDist = d; best = v.id; }
-  });
-
-  if (best) { state.selectedId = best; renderAll(); }
+// ── Mapa Leaflet ──────────────────────────────────────────────
+const map = L.map('map', {
+  center: [41.7, 1.8],
+  zoom: 8,
+  zoomControl: false,
+  attributionControl: false
 });
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  maxZoom: 19
+}).addTo(map);
+
+const markers = new Map();
+const polylines = new Map();
+
+function updateMap() {
+  state.vehicles.forEach(v => {
+    const log = state.gpsLogs.get(v.id);
+    if (!log || log.length === 0) return;
+    const last = log[log.length - 1];
+    const pos = [last.lat, last.lon];
+
+    // Marker
+    if (!markers.has(v.id)) {
+      const icon = L.divIcon({
+        className: 'custom-marker',
+        html: `<div class="marker-dot" style="background:${v.color}; box-shadow: 0 0 10px ${v.color}"></div><div class="marker-id">${v.id}</div>`,
+        iconSize: [20, 20],
+        iconAnchor: [10, 10]
+      });
+      const marker = L.marker(pos, { icon }).addTo(map);
+      marker.on('click', () => { state.selectedId = v.id; renderAll(); });
+      markers.set(v.id, marker);
+    } else {
+      const marker = markers.get(v.id);
+      marker.setLatLng(pos);
+      
+      // Update icon classes for alert status
+      const iconEl = marker.getElement();
+      if (iconEl) {
+        const dot = iconEl.querySelector('.marker-dot');
+        if (v.status === 'alert') {
+          dot.classList.add('pulse-alert');
+        } else {
+          dot.classList.remove('pulse-alert');
+        }
+        
+        // Highlight selected
+        if (v.id === state.selectedId) {
+          dot.style.border = '2px solid white';
+          dot.style.transform = 'scale(1.3)';
+        } else {
+          dot.style.border = 'none';
+          dot.style.transform = 'scale(1)';
+        }
+      }
+    }
+
+    // Polyline (traçat)
+    const trail = log.slice(-40).map(p => [p.lat, p.lon]);
+    if (!polylines.has(v.id)) {
+      const poly = L.polyline(trail, { color: v.color, weight: 3, opacity: 0.5, lineCap: 'round' }).addTo(map);
+      polylines.set(v.id, poly);
+    } else {
+      polylines.get(v.id).setLatLngs(trail);
+    }
+  });
+
+  // Dibuixar rutes teòriques (només un cop)
+  if (!state._routesDrawn) {
+    for (const key of Object.keys(CONFIG.ROUTES)) {
+      const wps = CONFIG.ROUTES[key].waypoints;
+      L.polyline(wps, { color: '#64748b', weight: 1.5, opacity: 0.2, dashArray: '5, 10' }).addTo(map);
+    }
+    state._routesDrawn = true;
+  }
+}
 
 // ── Sidebar ───────────────────────────────────────────────────
 function renderSidebar() {
@@ -495,14 +438,13 @@ function renderAlertsTab(content) {
 function renderAll() {
   renderSidebar();
   renderKPIs();
-  drawMap();
+  updateMap();
   renderPanel();
 }
 
 // ── Inicialització ────────────────────────────────────────────
 initVehicles();
-resizeCanvas();
-window.addEventListener('resize', () => { resizeCanvas(); drawMap(); });
+window.addEventListener('resize', () => { map.invalidateSize(); });
 
 // Rellotge
 setInterval(() => {
